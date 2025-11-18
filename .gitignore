@@ -1,0 +1,8 @@
+input/*.csv
+output/*.csv
+*.pyc
+__pycache__/
+venv/
+.DS_Store
+
+.vscode/
