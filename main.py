@@ -55,14 +55,27 @@ def convert_timestamp_to_seconds(timestamps):
     return timestamps / 1000.0 # assuming timestamps are in milliseconds
 
 
-def find_analysis_window(data):
+class AnalysisResult:
+    
+    def __init__(self, start_index, free_fall_index, displacement_at_free_fall, max_displacement_index, max_displacement ):
+        self.start_index = start_index
+        self.end_index = max_displacement_index
+
+        self.free_fall_index = free_fall_index
+        self.displacement_at_free_fall = displacement_at_free_fall
+
+        self.max_displacement = max_displacement
+        self.max_displacement_index = max_displacement_index
+
+def do_analysis(data) -> AnalysisResult:
     # Find the peak displacement over the data, then work backwards until velocity is 0 on either side
-    peak_index = np.argmax(data['displacement'])
+    max_displacement_index = np.argmax(data['displacement'])
+    max_displacement = data['displacement'][max_displacement_index]
 
     # Find start index
     # this is the first index before peak displacement which has velocity > 0
     # velocity might be 0 at the peak, so start looking just before the peak
-    i = peak_index - 10
+    i = max_displacement_index - 1
     while True:
         if i > 0 and data['velocity'][i-1] > 0:
             i -= 1
@@ -70,21 +83,29 @@ def find_analysis_window(data):
             break
     start_index = i
 
-    # Find end index
+    # Find free fall
     # Find the first point (after the start) where acceleration goes below -9.81 m/s², or 'G'
     while data['acceleration'][i] > -9.81 and i < len(data['acceleration']) - 1:
         i += 1
-    end_index = i
+    free_fall_index = i
+    displacement_at_free_fall = data['displacement'][free_fall_index]
 
-    return start_index, end_index
+    return AnalysisResult(
+        start_index, 
+        free_fall_index, 
+        displacement_at_free_fall, 
+        max_displacement_index, 
+        max_displacement)
 
 
-def write_to_output_csv(output_filename, data, start_index, end_index):
+def write_to_output_csv(output_filename, data, analysis_result: AnalysisResult):
     
     # add a column which is 1 when then index is within the analysis window, else 0
     analysis_window = np.zeros(len(data['time']), dtype=int)
-    analysis_window[start_index:end_index + 1] = 1
+    analysis_window[analysis_result.start_index:analysis_result.end_index + 1] = 1
     data['analysis_window'] = analysis_window
+    data['max_displacement'] = np.full(len(data['time']), analysis_result.max_displacement)
+    data['displacement_at_free_fall'] = np.full(len(data['time']), analysis_result.displacement_at_free_fall)
 
     # convert the dict to a structured array for saving
     structured_array = np.zeros(len(data['time']), dtype=[(key, 'f8') for key in data.keys()])
@@ -92,6 +113,18 @@ def write_to_output_csv(output_filename, data, start_index, end_index):
         structured_array[key] = data[key]
     np.savetxt(output_filename, structured_array, delimiter=',', header=','.join(structured_array.dtype.names), comments='',
                fmt=['%.3f', '%.10f', '%.10f', '%.10f', '%d'])
+
+def write_summary_csv(all_data, summary_filename):
+
+    # The summary CSV has columns:
+    # name, max_displacement, displacement_at_free_fall
+
+    summary_data = np.zeros(len(all_data), dtype=[('name', 'U100'), ('max_displacement', 'f8'), ('displacement_at_free_fall', 'f8')])
+    for i, entry in enumerate(all_data):
+        summary_data[i] = (entry['name'], entry['max_displacement'], entry['displacement_at_free_fall'])
+
+    np.savetxt(summary_filename, summary_data, delimiter=',', header=','.join(summary_data.dtype.names), comments='',
+               fmt=['%s', '%.3f', '%.3f'])
 
 def main():
 
@@ -107,24 +140,35 @@ def main():
             data['time'] = convert_timestamp_to_seconds(data['time'])
 
             # Derive acceleration from velocity
-            data['acceleration'] = np.gradient(data['velocity'], data['time'])
+            data['acceleration_raw'] = np.gradient(data['velocity'], data['time'])
 
-            # If you want to smooth acceleration, uncomment this line
-            # data['acceleration'] = np.convolve(data['acceleration'], np.ones(5)/5, mode='same')
+            # Calculate smoothed acceleration
+            # 5 sample moving average and 20 sample moving average
+            data['acceleration_average_5'] = np.convolve(data['acceleration_raw'], np.ones(5)/5, mode='same')
+            data['acceleration_average_20'] = np.convolve(data['acceleration_raw'], np.ones(20)/20, mode='same')
 
-            start, end = find_analysis_window(data)
+            # Use the 20-sample moving average for analysis
+            data['acceleration'] = data['acceleration_average_20']
+
+            result = do_analysis(data)
 
             all_data.append({
                 "name": os.path.basename(input_file),
                 "data": data,
-                "start": start,
-                "end": end
+                "start": result.start_index,
+                "end": result.end_index,
+                "max_displacement_index": result.max_displacement_index,
+                "max_displacement": result.max_displacement,
+                "free_fall_index": result.free_fall_index,
+                "displacement_at_free_fall": result.displacement_at_free_fall
             })
 
-            write_to_output_csv(output_file, data, start, end)
+            write_to_output_csv(output_file, data, result)
             
         except Exception as e:
             print(f"ERROR processing {input_file}: {e}")
+
+    write_summary_csv(all_data, 'output/summary.csv')
     
     plot_all_data(all_data)
 

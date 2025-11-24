@@ -3,8 +3,13 @@
 A python tool for processing diplacement/velocity CSV data
 
 Features:
-- The start & end of the anlysis window is determined by `find_analysis_window()`
 - The acceleration is derived from the velocity
+  - The 5 and 20 sample moving averages are calculated.
+- The start & end of the anlysis window is determined by `do_analysis()`
+  - the start is the first index before peak displacement that has velocity > 0
+  - the end index is when max displacement is reached
+- Free fall is detected as when the 20 sample moving average of accerlation goes below -9.81.
+
 
 ## Prerequisites
 
