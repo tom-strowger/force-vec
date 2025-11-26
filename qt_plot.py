@@ -120,30 +120,25 @@ class PlotViewer(QMainWindow):
         line1, = self.ax.plot(data['time'], data['displacement'], 
                               label='Displacement (m)', marker='x', 
                               markersize=0, color='C0', linewidth=0.8)
-        line2, = self.ax.plot(data['time'], data['velocity'], 
-                              label='Velocity (m/s)', marker='x', 
-                              markersize=0, color='C1', linewidth=0.8)
-        line3, = self.ax.plot(data['time'], data['acceleration_raw'], 
+        line3, = self.ax.plot(data['time'], data['velocity'], 
+                      label=r'Velocity [Btw 4$^{\mathrm{th}}$] (m/s²)', marker='x', 
+                      markersize=0, color='C1', linewidth=0.8, alpha=1.0)
+        line2, = self.ax.plot(data['time'], data['velocity_raw'], 
+                              label='Velocity [raw] (m/s)', marker='x', 
+                              markersize=0, color='C1', linewidth=0.8, alpha=0.5)
+        line4, = self.ax.plot(data['time'], data['acceleration'], 
                               label='Acceleration (m/s²)', marker='x', 
-                              markersize=0, color='C2', linewidth=0.8, alpha=1.0)
-        line4, = self.ax.plot(data['time'], data['acceleration_average_5'], 
-                              label='Acceleration Avg(5)', marker='x', 
-                              markersize=0, color='C2', linewidth=0.8, alpha=0.6)
-        line5, = self.ax.plot(data['time'], data['acceleration_average_20'], 
-                              label='Acceleration Avg(20)', marker='x', 
-                              markersize=0, color='C2', linewidth=0.8, alpha=0.4)
+                              markersize=0, color='C2', linewidth=0.8)
         
         self.lines['displacement'] = line1
-        self.lines['velocity'] = line2
-        
-        self.lines['acceleration_raw'] = line3
-        self.lines['acceleration_average_5'] = line4
-        self.lines['acceleration_average_20'] = line5
+
+        self.lines['velocity_raw'] = line2
+        self.lines['velocity'] = line3
+
+        self.lines['acceleration'] = line4
         
         # Set visibility based on current state
-        line3.set_visible(self.acceleration_visible)
         line4.set_visible(self.acceleration_visible)
-        line5.set_visible(self.acceleration_visible)
         
         self.ax.set_title(name, fontsize=12)
         self.ax.set_xlabel('Time (s)')
@@ -235,9 +230,7 @@ class PlotViewer(QMainWindow):
         self.acceleration_visible = not self.acceleration_visible
         
         # Toggle line visibility
-        self.lines['acceleration_raw'].set_visible(self.acceleration_visible)
-        self.lines['acceleration_average_5'].set_visible(self.acceleration_visible)
-        self.lines['acceleration_average_20'].set_visible(self.acceleration_visible)
+        self.lines['acceleration'].set_visible(self.acceleration_visible)
 
         # Adjust y-axis limits
         if not self.acceleration_visible:
@@ -245,9 +238,9 @@ class PlotViewer(QMainWindow):
         else:
             data = self.current_entry['data']
             y_min = min(data['displacement'].min(), data['velocity'].min(), 
-                       data['acceleration_raw'].min())
+                       data['acceleration'].min())
             y_max = max(data['displacement'].max(), data['velocity'].max(), 
-                       data['acceleration_raw'].max())
+                       data['acceleration'].max())
             y_range = y_max - y_min
             padding = y_range * 0.1
             self.ax.set_ylim(y_min - padding, y_max + padding)
@@ -290,7 +283,8 @@ class PlotViewer(QMainWindow):
             # Get values
             displacement_val = data['displacement'][closest_idx]
             velocity_val = data['velocity'][closest_idx]
-            acceleration_val = data['acceleration_raw'][closest_idx]
+            velocity_raw_val = data['velocity_raw'][closest_idx]
+            acceleration_val = data['acceleration'][closest_idx]
             
             # Update cursor line
             self.cursor_line.set_xdata([closest_time, closest_time])
@@ -298,9 +292,9 @@ class PlotViewer(QMainWindow):
             
             # Update text
             if self.acceleration_visible:
-                text_content = f'Time: {closest_time:.3f}s\nDisp: {displacement_val:.3f}m\nVel: {velocity_val:.3f}m/s\nAcc: {acceleration_val:.3f}m/s²'
+                text_content = f'Time: {closest_time:.3f}s\nDisp: {displacement_val:.3f}m\nVel: {velocity_val:.3f}m/s\nVel (raw): {velocity_raw_val:.3f}m/s\nAcc: {acceleration_val:.3f}m/s²'
             else:
-                text_content = f'Time: {closest_time:.3f}s\nDisp: {displacement_val:.3f}m\nVel: {velocity_val:.3f}m/s'
+                text_content = f'Time: {closest_time:.3f}s\nDisp: {displacement_val:.3f}m\nVel: {velocity_val:.3f}m/s\nVel (raw): {velocity_raw_val:.3f}m/s'
             
             self.cursor_text.set_text(text_content)
             self.cursor_text.set_visible(True)

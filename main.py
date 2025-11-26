@@ -2,6 +2,7 @@
 import math
 import os
 import numpy as np
+from scipy.signal import butter, filtfilt
 from qt_plot import plot_all_data
 
 def get_input_filenamess():
@@ -115,10 +116,17 @@ def write_to_output_csv(output_filename, data, analysis_result: AnalysisResult):
 
     # convert the dict to a structured array for saving
     structured_array = np.zeros(len(data['time']), dtype=[(key, 'f8') for key in data.keys()])
+    format = []
     for key in data.keys():
         structured_array[key] = data[key]
+        if key in ['analysis_window']:
+            format.append('%d')
+        elif key in ['time']:
+            format.append('%.3f')
+        else:
+            format.append('%.10f')
     np.savetxt(output_filename, structured_array, delimiter=',', header=','.join(structured_array.dtype.names), comments='',
-               fmt=['%.3f', '%.10f', '%.10f', '%.10f', '%d'])
+               fmt=format)
 
 def write_summary_csv(all_data, summary_filename):
 
@@ -145,16 +153,19 @@ def main():
             data = load_from_csv(input_file)
             data['time'] = convert_timestamp_to_seconds(data['time'])
 
+            data['velocity_raw'] = data['velocity']
+
+            # Apply a 4th order butterworth filter to the velocity with
+            # a cutoff frequency of 6 Hz to reduce noise
+            sampling_rate = 200.0 # Hz
+            cutoff_freq = 6.0  # Hz
+            nyquist_freq = sampling_rate / 2.0
+            normalized_cutoff = cutoff_freq / nyquist_freq
+            b, a = butter(4, normalized_cutoff, btype='low')
+            data['velocity'] = filtfilt(b, a, data['velocity'])
+
             # Derive acceleration from velocity
-            data['acceleration_raw'] = np.gradient(data['velocity'], data['time'])
-
-            # Calculate smoothed acceleration
-            # 5 sample moving average and 20 sample moving average
-            data['acceleration_average_5'] = np.convolve(data['acceleration_raw'], np.ones(5)/5, mode='same')
-            data['acceleration_average_20'] = np.convolve(data['acceleration_raw'], np.ones(20)/20, mode='same')
-
-            # Use the 20-sample moving average for analysis
-            data['acceleration'] = data['acceleration_average_20']
+            data['acceleration'] = np.gradient(data['velocity'], data['time'])
 
             data = remove_position_offset(data)
             result = do_analysis(data)
