@@ -67,6 +67,12 @@ class AnalysisResult:
         self.max_displacement = max_displacement
         self.max_displacement_index = max_displacement_index
 
+def remove_position_offset(data):
+    # Remove any initial offset in displacement
+    initial_displacement = data['displacement'][0]
+    data['displacement'] = data['displacement'] - initial_displacement
+    return data;
+
 def do_analysis(data) -> AnalysisResult:
     # Find the peak displacement over the data, then work backwards until velocity is 0 on either side
     max_displacement_index = np.argmax(data['displacement'])
@@ -150,6 +156,7 @@ def main():
             # Use the 20-sample moving average for analysis
             data['acceleration'] = data['acceleration_average_20']
 
+            data = remove_position_offset(data)
             result = do_analysis(data)
 
             all_data.append({
