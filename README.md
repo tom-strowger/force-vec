@@ -3,12 +3,13 @@
 A python tool for processing diplacement/velocity CSV data
 
 Features:
+- The raw velocity has a 4th order butterworth filter applied to it to reduce noise. A corner frequency of 6 Hz is used.
 - The acceleration is derived from the velocity
-  - The 5 and 20 sample moving averages are calculated.
-- The start & end of the anlysis window is determined by `do_analysis()`
-  - the start is the first index before peak displacement that has velocity > 0
-  - the end index is when max displacement is reached
-- Free fall is detected as when the 20 sample moving average of accerlation goes below -9.81.
+- Each csv is analysed by `do_analysis()`, determining:
+  - the start which is the first index before peak displacement that has velocity > 0
+  - the time when max displacement is reached, and the displacement at this time
+  - the time when the acceleration is first at free fall, and the displacement at this time
+  - the mean velocity and mean acceleration between the start and the time at which free fall is reached
 
 
 ## Prerequisites

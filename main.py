@@ -58,7 +58,16 @@ def convert_timestamp_to_seconds(timestamps):
 
 class AnalysisResult:
     
-    def __init__(self, start_index, free_fall_index, displacement_at_free_fall, max_displacement_index, max_displacement ):
+    def __init__(
+            self, 
+            start_index,
+            free_fall_index, 
+            displacement_at_free_fall, 
+            max_displacement_index,
+            max_displacement,
+            mean_velocity,
+            mean_acceleration
+        ):
         self.start_index = start_index
         self.end_index = max_displacement_index
 
@@ -67,6 +76,9 @@ class AnalysisResult:
 
         self.max_displacement = max_displacement
         self.max_displacement_index = max_displacement_index
+
+        self.mean_velocity = mean_velocity
+        self.mean_acceleration = mean_acceleration
 
 def remove_position_offset(data):
     # Remove any initial offset in displacement
@@ -97,12 +109,19 @@ def do_analysis(data) -> AnalysisResult:
     free_fall_index = i
     displacement_at_free_fall = data['displacement'][free_fall_index]
 
+    # Determine the mean velocity and acceleration from start to free fall
+    mean_velocity = np.mean(data['velocity'][start_index:free_fall_index])
+    mean_acceleration = np.mean(data['acceleration'][start_index:free_fall_index])
+
     return AnalysisResult(
         start_index, 
         free_fall_index, 
         displacement_at_free_fall, 
         max_displacement_index, 
-        max_displacement)
+        max_displacement,
+        mean_velocity,
+        mean_acceleration
+        )
 
 
 def write_to_output_csv(output_filename, data, analysis_result: AnalysisResult):
@@ -131,14 +150,37 @@ def write_to_output_csv(output_filename, data, analysis_result: AnalysisResult):
 def write_summary_csv(all_data, summary_filename):
 
     # The summary CSV has columns:
-    # name, max_displacement, displacement_at_free_fall
+    # name, max_displacement, displacement_at_free_fall, mean_velocity, mean_acceleration
 
-    summary_data = np.zeros(len(all_data), dtype=[('name', 'U100'), ('max_displacement', 'f8'), ('displacement_at_free_fall', 'f8')])
+    summary_data = np.zeros(len(all_data),
+                            dtype=[
+                                ('name', 'U100'), 
+                                ('max_displacement', 'f8'), 
+                                ('displacement_at_free_fall', 'f8'),
+                                ('mean_velocity', 'f8'),
+                                ('mean_acceleration', 'f8')
+                            ])
+
     for i, entry in enumerate(all_data):
-        summary_data[i] = (entry['name'], entry['max_displacement'], entry['displacement_at_free_fall'])
-
+        summary_data[i] = (
+                entry['name'], 
+                entry['max_displacement'], 
+                entry['displacement_at_free_fall'], 
+                entry['mean_velocity'], 
+                entry['mean_acceleration']
+            )
+    
     np.savetxt(summary_filename, summary_data, delimiter=',', header=','.join(summary_data.dtype.names), comments='',
-               fmt=['%s', '%.3f', '%.3f'])
+               fmt=['%s', '%.3f', '%.3f', '%.3f', '%.3f'])
+
+
+def butterworth_filter(data, cutoff_freq, sampling_rate, order=4):
+    nyquist_freq = sampling_rate / 2.0
+    normalized_cutoff = cutoff_freq / nyquist_freq
+    b, a = butter(order, normalized_cutoff, btype='low')
+    filtered_data = filtfilt(b, a, data)
+    return filtered_data
+
 
 def main():
 
@@ -159,10 +201,11 @@ def main():
             # a cutoff frequency of 6 Hz to reduce noise
             sampling_rate = 200.0 # Hz
             cutoff_freq = 6.0  # Hz
-            nyquist_freq = sampling_rate / 2.0
-            normalized_cutoff = cutoff_freq / nyquist_freq
-            b, a = butter(4, normalized_cutoff, btype='low')
-            data['velocity'] = filtfilt(b, a, data['velocity'])
+            data['velocity'] = butterworth_filter(
+                data['velocity'], 
+                cutoff_freq, 
+                sampling_rate, 
+                order=4 )
 
             # Derive acceleration from velocity
             data['acceleration'] = np.gradient(data['velocity'], data['time'])
@@ -178,7 +221,9 @@ def main():
                 "max_displacement_index": result.max_displacement_index,
                 "max_displacement": result.max_displacement,
                 "free_fall_index": result.free_fall_index,
-                "displacement_at_free_fall": result.displacement_at_free_fall
+                "displacement_at_free_fall": result.displacement_at_free_fall,
+                "mean_velocity": result.mean_velocity,
+                "mean_acceleration": result.mean_acceleration
             })
 
             write_to_output_csv(output_file, data, result)
